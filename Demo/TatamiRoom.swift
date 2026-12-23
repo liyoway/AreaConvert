@@ -19,7 +19,7 @@ struct TatamiRoom: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("畳 \(AreaFormat.string(mats))枚分の広さ")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.subtle)
 
             FittedToGrid(squares: squareCount) {
                 Canvas { context, size in

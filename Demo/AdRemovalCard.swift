@@ -18,28 +18,31 @@ struct AdRemovalCard: View {
                 EmptyView()
             case .purchased:
                 Label("広告を非表示にしています", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.subtle)
                     .rowPadding()
                 Divider()
             case .notPurchased:
                 purchaseButton
                 Divider()
-                Button("購入を復元") {
+                Button {
                     Task { await adRemoval.restore() }
+                } label: {
+                    Text("購入を復元").rowPadding()
                 }
-                .rowPadding()
                 Divider()
             }
 
             if ads.needsPrivacyOptions {
-                Button("広告の同意設定") {
+                Button {
                     Task { await ads.presentPrivacyOptions() }
+                } label: {
+                    Text("広告の同意設定").rowPadding()
                 }
-                .rowPadding()
                 Divider()
             }
-            Link("プライバシーポリシー", destination: Self.privacyPolicy)
-                .rowPadding()
+            Link(destination: Self.privacyPolicy) {
+                Text("プライバシーポリシー").rowPadding()
+            }
         }
         .font(.subheadline)
         .disabled(adRemoval.isWorking)
@@ -70,7 +73,7 @@ struct AdRemovalCard: View {
                         .fontWeight(.semibold)
                     Text("一度の購入でずっと有効です")
                         .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(Color.subtle)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -82,16 +85,17 @@ struct AdRemovalCard: View {
                         .monospacedDigit()
                 }
             }
-            .contentShape(.rect)
+            .rowPadding()
         }
-        .rowPadding()
     }
 }
 
 private extension View {
+    /// 文字の部分だけでなく、行全体を押せるようにする。ボタンでは label の中に付ける。
     func rowPadding() -> some View {
         multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.vertical, 4)
+            .contentShape(.rect)
     }
 }

@@ -26,7 +26,12 @@ struct ConverterView: View {
 
                 ScrollView {
                     columns {
-                        InputCard(text: $text, unit: $unit, input: input, isFocused: $isInputFocused)
+                        VStack(spacing: 16) {
+                            InputCard(text: $text, unit: $unit, input: input, isFocused: $isInputFocused)
+                            if isWide {
+                                AdRemovalCard()
+                            }
+                        }
                         VStack(spacing: 16) {
                             ResultCard(area: area, inputUnit: unit)
                             if let area, TatamiRoom.canDraw(area) {
@@ -34,10 +39,12 @@ struct ConverterView: View {
                             }
                             Text("1坪 = 3.3058m²、1畳 = 1.62m²（不動産広告の基準）で計算しています。畳の大きさは地域や建物によって異なります。")
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.subtle)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 4)
-                            AdRemovalCard()
+                            if !isWide {
+                                AdRemovalCard()
+                            }
                         }
                     }
                     .frame(maxWidth: isWide ? 920 : 560)
@@ -96,6 +103,7 @@ private struct InputCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 TextField("0", text: $text)
                     .keyboardType(.decimalPad)
+                    .submitLabel(.done)
                     .focused(isFocused)
                     .font(.system(size: numberSize, weight: .semibold, design: .rounded))
                     .monospacedDigit()
@@ -168,7 +176,7 @@ private struct ResultCard: View {
         return HStack(alignment: .firstTextBaseline) {
             Text(unit.symbol)
                 .font(.headline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.subtle)
             Spacer(minLength: 12)
             Text(value ?? "—")
                 .font(.system(.title, design: .rounded, weight: .semibold))
@@ -176,7 +184,7 @@ private struct ResultCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
                 // 入力した単位は控えめにして、換算結果を目立たせる
-                .foregroundStyle(value == nil || unit == inputUnit ? .secondary : .primary)
+                .foregroundStyle(value == nil || unit == inputUnit ? Color.subtle : .primary)
                 .textSelection(.enabled)
         }
         .padding(.vertical, verticalSizeClass == .compact ? 8 : 12)

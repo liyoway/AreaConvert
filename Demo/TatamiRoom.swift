@@ -1,0 +1,110 @@
+import SwiftUI
+
+/// 広さを畳の枚数で見せる図。正方形1つが畳2枚で、端数は最後の1枚の長さで表す。
+struct TatamiRoom: View {
+    let area: Area
+
+    private static let maximumMats = 200.0
+
+    private var mats: Double { area.value(in: .tatami) }
+    private var matCount: Int { Int(mats.rounded(.up)) }
+    private var squareCount: Int { (matCount + 1) / 2 }
+
+    static func canDraw(_ area: Area) -> Bool {
+        let mats = area.value(in: .tatami)
+        return mats >= 0.05 && mats <= maximumMats
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("畳 \(AreaFormat.string(mats))枚分の広さ")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            FittedToGrid(squares: squareCount) {
+                Canvas { context, size in
+                    draw(in: context, size: size)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+        .card()
+    }
+
+    private func draw(in context: GraphicsContext, size: CGSize) {
+        let grid = TatamiGrid(squares: squareCount, width: size.width)
+        let half = grid.side / 2
+        let gap = min(1.5, grid.side * 0.04)
+
+        for index in 0..<matCount {
+            let square = index / 2
+            let column = square % grid.columns
+            let row = square / grid.columns
+            let isHorizontal = (column + row).isMultiple(of: 2)
+            let offset = index.isMultiple(of: 2) ? 0 : half
+            let origin = CGPoint(x: CGFloat(column) * grid.side, y: CGFloat(row) * grid.side)
+
+            let fraction = min(1, mats - Double(index))
+            let length = grid.side * fraction
+            let frame = isHorizontal
+                ? CGRect(x: origin.x, y: origin.y + offset, width: length, height: half)
+                : CGRect(x: origin.x + offset, y: origin.y, width: half, height: length)
+
+            let mat = frame.insetBy(dx: min(gap / 2, frame.width / 4), dy: min(gap / 2, frame.height / 4))
+            context.fill(Path(mat), with: .color(.igusa))
+
+            // 畳縁は長い辺の両側に付く
+            let edge = half * 0.12
+            let edges = isHorizontal
+                ? [CGRect(x: mat.minX, y: mat.minY, width: mat.width, height: edge),
+                   CGRect(x: mat.minX, y: mat.maxY - edge, width: mat.width, height: edge)]
+                : [CGRect(x: mat.minX, y: mat.minY, width: edge, height: mat.height),
+                   CGRect(x: mat.maxX - edge, y: mat.minY, width: edge, height: mat.height)]
+            for rect in edges {
+                context.fill(Path(rect), with: .color(.heri))
+            }
+        }
+    }
+}
+
+/// 決まった枠の中に、同じ大きさの正方形をできるだけ大きく並べる。
+struct TatamiGrid: Equatable {
+    let columns: Int
+    let rows: Int
+    let side: CGFloat
+
+    static let maximumSide: CGFloat = 66
+    static let maximumHeight: CGFloat = 132
+
+    var height: CGFloat { CGFloat(rows) * side }
+
+    init(squares: Int, width: CGFloat) {
+        let squares = max(1, squares)
+        var best = (columns: 1, rows: squares, side: CGFloat(0))
+        for columns in 1...squares {
+            let rows = (squares + columns - 1) / columns
+            let side = min(width / CGFloat(columns), Self.maximumHeight / CGFloat(rows), Self.maximumSide)
+            // 同じ大きさなら横に長く並べる
+            if side >= best.side {
+                best = (columns, rows, side)
+            }
+        }
+        (columns, rows, side) = best
+    }
+}
+
+/// 幅いっぱいに広がり、高さは並べた畳にちょうど合わせる。
+private struct FittedToGrid: Layout {
+    let squares: Int
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 320, height: 0)).width
+        return CGSize(width: width, height: TatamiGrid(squares: squares, width: width).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews {
+            subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
+    }
+}

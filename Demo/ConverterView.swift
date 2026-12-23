@@ -1,0 +1,194 @@
+import SwiftUI
+
+struct ConverterView: View {
+    @AppStorage("inputUnit") private var unit: AreaUnit = .tatami
+    @State private var text = ""
+    @FocusState private var isInputFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var input: AreaInput { AreaInput(text) }
+
+    private var area: Area? {
+        guard case .value(let value) = input else { return nil }
+        return Area(value, unit)
+    }
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { proxy in
+                let isWide = proxy.size.width >= 640 && !typeSize.isAccessibilitySize
+                let columns = isWide
+                    ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                    : AnyLayout(VStackLayout(spacing: 16))
+
+                ScrollView {
+                    columns {
+                        InputCard(text: $text, unit: $unit, input: input, isFocused: $isInputFocused)
+                        VStack(spacing: 16) {
+                            ResultCard(area: area, inputUnit: unit)
+                            if let area, TatamiRoom.canDraw(area) {
+                                TatamiRoom(area: area)
+                            }
+                            Text("1坪 = 3.3058m²、1畳 = 1.62m²（不動産広告の基準）で計算しています。畳の大きさは地域や建物によって異なります。")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 4)
+                        }
+                    }
+                    .frame(maxWidth: isWide ? 920 : 560)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .background(Color.washi.ignoresSafeArea())
+            .navigationTitle("面積変換")
+            .navigationBarTitleDisplayMode(.inline)
+            // iPhone の横向きは縦が狭いので、キーボードを出しても結果が見えるようにする
+            .toolbar(verticalSizeClass == .compact ? .hidden : .automatic, for: .navigationBar)
+            // キーボードの上に置くと小さい画面で結果に重なるので、ナビゲーションバーに出す。
+            // バーを隠す横向きだけはキーボードの上に置く。
+            .toolbar {
+                if verticalSizeClass == .compact {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("完了") { isInputFocused = false }
+                    }
+                } else if isInputFocused {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("完了") { isInputFocused = false }
+                    }
+                }
+            }
+        }
+        .onAppear { isInputFocused = true }
+    }
+}
+
+private struct InputCard: View {
+    @Binding var text: String
+    @Binding var unit: AreaUnit
+    let input: AreaInput
+    var isFocused: FocusState<Bool>.Binding
+
+    @ScaledMetric(relativeTo: .largeTitle) private var numberSize = 52.0
+
+    private var errorMessage: String? {
+        switch input {
+        case .empty, .value: nil
+        case .notANumber: "数字を入力してください"
+        case .tooLarge: "数字が大きすぎます"
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                TextField("0", text: $text)
+                    .keyboardType(.decimalPad)
+                    .focused(isFocused)
+                    .font(.system(size: numberSize, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.5)
+                    .accessibilityLabel("広さ")
+                    .accessibilityValue(text.isEmpty ? "未入力" : "\(text)\(unit.spokenName)")
+
+                if !text.isEmpty {
+                    Button {
+                        text = ""
+                        isFocused.wrappedValue = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.tertiary)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("入力を消す")
+                }
+
+                Text(unit.symbol)
+                    .font(.title.weight(.semibold))
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+            }
+
+            Picker("単位", selection: $unit) {
+                ForEach(AreaUnit.allCases) { unit in
+                    Text(unit.symbol)
+                        .accessibilityLabel(unit.spokenName)
+                        .tag(unit)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            if let errorMessage {
+                Label(errorMessage, systemImage: "exclamationmark.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(.red)
+            }
+        }
+        .card()
+        .contentShape(.rect)
+        .onTapGesture { isFocused.wrappedValue = true }
+    }
+}
+
+private struct ResultCard: View {
+    let area: Area?
+    let inputUnit: AreaUnit
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(AreaUnit.allCases) { unit in
+                if unit != AreaUnit.allCases.first {
+                    Divider()
+                }
+                row(for: unit)
+            }
+        }
+        .card(verticalPadding: 4)
+    }
+
+    private func row(for unit: AreaUnit) -> some View {
+        let value = area.map { AreaFormat.string($0.value(in: unit)) }
+
+        return HStack(alignment: .firstTextBaseline) {
+            Text(unit.symbol)
+                .font(.headline)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text(value ?? "—")
+                .font(.system(.title, design: .rounded, weight: .semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+                // 入力した単位は控えめにして、換算結果を目立たせる
+                .foregroundStyle(value == nil || unit == inputUnit ? .secondary : .primary)
+                .textSelection(.enabled)
+        }
+        .padding(.vertical, verticalSizeClass == .compact ? 8 : 12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(unit.spokenName)
+        .accessibilityValue(value ?? "未入力")
+    }
+}
+
+extension View {
+    func card(verticalPadding: CGFloat = 16) -> some View {
+        self
+            .padding(.horizontal, 18)
+            .padding(.vertical, verticalPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.surface, in: .rect(cornerRadius: 20, style: .continuous))
+    }
+}
+
+#Preview {
+    ConverterView()
+}

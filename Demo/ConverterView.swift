@@ -4,6 +4,8 @@ struct ConverterView: View {
     @AppStorage("inputUnit") private var unit: AreaUnit = .tatami
     @State private var text = ""
     @FocusState private var isInputFocused: Bool
+    @Environment(AdRemoval.self) private var adRemoval
+    @Environment(Ads.self) private var ads
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
@@ -35,6 +37,7 @@ struct ConverterView: View {
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 4)
+                            AdRemovalCard()
                         }
                     }
                     .frame(maxWidth: isWide ? 920 : 560)
@@ -43,6 +46,11 @@ struct ConverterView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .scrollDismissesKeyboard(.interactively)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if ads.isReady, adRemoval.status == .notPurchased {
+                    AdBannerSlot(isHidden: isInputFocused)
+                }
             }
             .background(Color.washi.ignoresSafeArea())
             .navigationTitle("面積変換")
@@ -64,7 +72,6 @@ struct ConverterView: View {
                 }
             }
         }
-        .onAppear { isInputFocused = true }
     }
 }
 
@@ -191,4 +198,6 @@ extension View {
 
 #Preview {
     ConverterView()
+        .environment(AdRemoval())
+        .environment(Ads())
 }

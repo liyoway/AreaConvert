@@ -3,12 +3,14 @@ import SwiftUI
 /// 広さを畳の枚数で見せる図。正方形1つが畳2枚で、端数は最後の1枚の長さで表す。
 struct TatamiRoom: View {
     let area: Area
+    var isRoomy = false
 
     private static let maximumMats = 200.0
 
     private var mats: Double { area.value(in: .tatami) }
     private var matCount: Int { Int(mats.rounded(.up)) }
     private var squareCount: Int { (matCount + 1) / 2 }
+    private var scale: CGFloat { isRoomy ? 2 : 1 }
 
     static func canDraw(_ area: Area) -> Bool {
         let mats = area.value(in: .tatami)
@@ -21,7 +23,7 @@ struct TatamiRoom: View {
                 .font(.subheadline)
                 .foregroundStyle(Color.subtle)
 
-            FittedToGrid(squares: squareCount) {
+            FittedToGrid(squares: squareCount, scale: scale) {
                 Canvas { context, size in
                     draw(in: context, size: size)
                 }
@@ -32,7 +34,7 @@ struct TatamiRoom: View {
     }
 
     private func draw(in context: GraphicsContext, size: CGSize) {
-        let grid = TatamiGrid(squares: squareCount, width: size.width)
+        let grid = TatamiGrid(squares: squareCount, width: size.width, scale: scale)
         let half = grid.side / 2
         let gap = min(1.5, grid.side * 0.04)
 
@@ -78,15 +80,18 @@ struct TatamiGrid: Equatable {
 
     var height: CGFloat { CGFloat(rows) * side }
 
-    init(squares: Int, width: CGFloat) {
+    init(squares: Int, width: CGFloat, scale: CGFloat = 1) {
         let squares = max(1, squares)
         var best = (columns: 1, rows: squares, side: CGFloat(0))
+        var fewestGaps = Int.max
         for columns in 1...squares {
             let rows = (squares + columns - 1) / columns
-            let side = min(width / CGFloat(columns), Self.maximumHeight / CGFloat(rows), Self.maximumSide)
-            // 同じ大きさなら横に長く並べる
-            if side >= best.side {
+            let side = min(width / CGFloat(columns), Self.maximumHeight * scale / CGFloat(rows), Self.maximumSide * scale)
+            let gaps = columns * rows - squares
+            // 同じ大きさなら、欠けの少ない長方形、その次に横長の並びを選ぶ
+            if side > best.side || (side == best.side && gaps <= fewestGaps) {
                 best = (columns, rows, side)
+                fewestGaps = gaps
             }
         }
         (columns, rows, side) = best
@@ -96,10 +101,11 @@ struct TatamiGrid: Equatable {
 /// 幅いっぱいに広がり、高さは並べた畳にちょうど合わせる。
 private struct FittedToGrid: Layout {
     let squares: Int
+    let scale: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 320, height: 0)).width
-        return CGSize(width: width, height: TatamiGrid(squares: squares, width: width).height)
+        return CGSize(width: width, height: TatamiGrid(squares: squares, width: width, scale: scale).height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

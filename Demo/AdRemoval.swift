@@ -5,7 +5,7 @@ import StoreKit
 @MainActor
 @Observable
 final class AdRemoval {
-    static let productID = "liyoway.Demo.removeads"
+    nonisolated static let productID = "liyoway.Demo.removeads"
 
     enum Status {
         case checking
@@ -36,6 +36,15 @@ final class AdRemoval {
     private(set) var isWorking = false
     var notice: Notice?
 
+    /// 購入や復元のたびに増やす。それより前に始めた確認の結果は古いので使わない。
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private let checkEntitlement: () async -> Bool
+
+    /// テストでは、App Store への確認を差し替えられるようにしている。
+    init(checkEntitlement: @escaping () async -> Bool = AdRemoval.isEntitled) {
+        self.checkEntitlement = checkEntitlement
+    }
+
     /// アプリの起動中ずっと呼んでおく。別の端末での購入、承認、返金もここに届く。
     func observeTransactions() async {
         for await update in Transaction.updates {
@@ -46,15 +55,22 @@ final class AdRemoval {
     }
 
     func refresh() async {
-        var isPurchased = false
+        let started = generation
+        let isPurchased = await checkEntitlement()
+        // 途中で止められた確認は最後まで読めていないので、未購入と決めつけない
+        guard !Task.isCancelled, started == generation else { return }
+        status = isPurchased ? .purchased : .notPurchased
+    }
+
+    nonisolated static func isEntitled() async -> Bool {
         for await entitlement in Transaction.currentEntitlements {
             if case .verified(let transaction) = entitlement,
-               transaction.productID == Self.productID,
+               transaction.productID == productID,
                transaction.revocationDate == nil {
-                isPurchased = true
+                return true
             }
         }
-        status = isPurchased ? .purchased : .notPurchased
+        return false
     }
 
     func loadProduct() async {
@@ -75,8 +91,9 @@ final class AdRemoval {
         do {
             switch try await product.purchase() {
             case .success(.verified(let transaction)):
-                await transaction.finish()
+                generation += 1
                 status = .purchased
+                await transaction.finish()
             case .success(.unverified):
                 notice = .failed
             case .pending:
@@ -106,6 +123,7 @@ final class AdRemoval {
             notice = .unavailable
             return
         }
+        generation += 1
         await refresh()
         notice = status == .purchased ? .restored : .nothingToRestore
     }

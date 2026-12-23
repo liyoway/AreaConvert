@@ -48,7 +48,7 @@ struct AreaInputTests {
         #expect(AreaInput(text, locale: japan) == .empty)
     }
 
-    @Test(arguments: ["abc", "-3", "1e5", "nan", "1.2.3", "6畳"])
+    @Test(arguments: ["abc", "-3", "1e5", "nan", "1.2.3", "6畳", "12,5", "1,2345", "1.5,000", ",5"])
     func 数字ではない(text: String) {
         #expect(AreaInput(text, locale: japan) == .notANumber)
     }
@@ -62,6 +62,8 @@ struct AreaInputTests {
         let germany = Locale(identifier: "de_DE")
         #expect(AreaInput("4,5", locale: germany) == .value(4.5))
         #expect(AreaInput("1.234,5", locale: germany) == .value(1234.5))
+        // 小数のつもりの点を桁区切りとして読むと10倍になるので、受け付けない
+        #expect(AreaInput("4.5", locale: germany) == .notANumber)
     }
 }
 
@@ -76,6 +78,13 @@ struct AreaFormatTests {
 }
 
 struct TatamiGridTests {
+    @Test func 八畳は欠けのない長方形に並べる() {
+        for scale in [1.0, 2.0] {
+            let grid = TatamiGrid(squares: 4, width: 440, scale: scale)
+            #expect(grid.columns * grid.rows == 4)
+        }
+    }
+
     @Test(arguments: 1...100)
     func 枠からはみ出さない(squares: Int) {
         let grid = TatamiGrid(squares: squares, width: 320)

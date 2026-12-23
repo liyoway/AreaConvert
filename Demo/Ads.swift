@@ -6,6 +6,9 @@ import UserMessagingPlatform
 
 private let logger = Logger(subsystem: "liyoway.Demo", category: "Ads")
 
+/// 通信エラーなどで失敗したときに、もう一度試すまでの間隔。続けて何度も試さないよう、回数を限る。
+private let retryDelays: [Duration] = [.seconds(30), .seconds(60), .seconds(120)]
+
 /// 広告を出す前の準備（同意の確認と SDK の起動）。
 /// トラッキングの許可（ATT）は求めず、パーソナライズしない広告だけを出す。
 @MainActor
@@ -16,27 +19,42 @@ final class Ads {
     private(set) var needsPrivacyOptions = false
     private var isStarting = false
 
-    func start() async {
-        guard !isReady, !isStarting else { return }
+    /// `isNeeded` は、準備の途中で購入されたかどうかを確かめるために呼ぶ。
+    func start(isNeeded: () -> Bool) async {
+        for delay in [.zero] + retryDelays {
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard !isReady, isNeeded() else { return }
+            // 前の準備がまだ終わっていなければ、次の回で結果を見る
+            guard !isStarting else { continue }
+            guard await !prepare(isNeeded: isNeeded) else { return }
+        }
+    }
+
+    /// 通信エラーなどで準備できず、もう一度試す価値があるときだけ false を返す。
+    private func prepare(isNeeded: () -> Bool) async -> Bool {
         isStarting = true
         defer { isStarting = false }
 
+        var hasFailed = false
         let consent = ConsentInformation.shared
         do {
             try await consent.requestConsentInfoUpdate(with: RequestParameters())
+            guard isNeeded() else { return true }
             try await ConsentForm.loadAndPresentIfRequired(from: nil)
         } catch {
             // 確認できなくても、前回までの同意が有効なら canRequestAds は true になる
+            hasFailed = true
             logger.error("Consent: \(error.localizedDescription, privacy: .public)")
         }
         needsPrivacyOptions = consent.privacyOptionsRequirementStatus == .required
-        guard consent.canRequestAds else { return }
+        guard consent.canRequestAds, isNeeded() else { return !hasFailed }
 
         let configuration = MobileAds.shared.requestConfiguration
         configuration.publisherPrivacyPersonalizationState = .disabled
         configuration.setPublisherFirstPartyIDEnabled(false)
         await MobileAds.shared.start()
         isReady = true
+        return true
     }
 
     func presentPrivacyOptions() async {
@@ -107,6 +125,7 @@ private final class BannerHostView: UIView, BannerViewDelegate {
     private let onLoad: () -> Void
     private var hasAd = false
     private var isLoading = false
+    private var retryCount = 0
 
     init(adSize: AdSize, onLoad: @escaping () -> Void) {
         banner = BannerView(adSize: adSize)
@@ -118,7 +137,7 @@ private final class BannerHostView: UIView, BannerViewDelegate {
         addSubview(banner)
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(loadIfNeeded),
+            selector: #selector(appWillEnterForeground),
             name: UIApplication.willEnterForegroundNotification,
             object: nil
         )
@@ -135,14 +154,21 @@ private final class BannerHostView: UIView, BannerViewDelegate {
 
     func resize(to adSize: AdSize) {
         guard banner.adSize.size != adSize.size else { return }
+        // 表示したあとに大きさを変えると、SDK が自分で新しい広告を取りに行く
+        let sdkReloads = hasAd
         banner.adSize = adSize
         hasAd = false
-        isLoading = false
+        isLoading = sdkReloads
         loadIfNeeded()
     }
 
     /// 圏外などで届いていなければ、アプリに戻ったときにも取り直す。
-    @objc private func loadIfNeeded() {
+    @objc private func appWillEnterForeground() {
+        retryCount = 0
+        loadIfNeeded()
+    }
+
+    private func loadIfNeeded() {
         guard window != nil, !hasAd, !isLoading else { return }
         isLoading = true
         banner.load(Request())
@@ -152,11 +178,20 @@ private final class BannerHostView: UIView, BannerViewDelegate {
         logger.info("Banner loaded")
         hasAd = true
         isLoading = false
+        retryCount = 0
         onLoad()
     }
 
     func bannerView(_ bannerView: BannerView, didFailToReceiveAdWithError error: Error) {
         isLoading = false
         logger.error("Banner: \(error.localizedDescription, privacy: .public)")
+
+        guard retryCount < retryDelays.count else { return }
+        let delay = retryDelays[retryCount]
+        retryCount += 1
+        Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            self?.loadIfNeeded()
+        }
     }
 }

@@ -19,7 +19,10 @@ struct ConverterView: View {
     var body: some View {
         NavigationStack {
             GeometryReader { proxy in
-                let isWide = proxy.size.width >= 640 && !typeSize.isAccessibilitySize
+                let hasWidth = proxy.size.width >= 640
+                let isWide = hasWidth && !typeSize.isAccessibilitySize
+                // iPad は縦にも余裕があるので、数字と図を大きくする
+                let isRoomy = hasWidth && verticalSizeClass == .regular
                 let columns = isWide
                     ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
                     : AnyLayout(VStackLayout(spacing: 16))
@@ -27,15 +30,15 @@ struct ConverterView: View {
                 ScrollView {
                     columns {
                         VStack(spacing: 16) {
-                            InputCard(text: $text, unit: $unit, input: input, isFocused: $isInputFocused)
+                            InputCard(text: $text, unit: $unit, input: input, isRoomy: isRoomy, isFocused: $isInputFocused)
                             if isWide {
                                 AdRemovalCard()
                             }
                         }
                         VStack(spacing: 16) {
-                            ResultCard(area: area, inputUnit: unit)
+                            ResultCard(area: area, inputUnit: unit, isRoomy: isRoomy)
                             if let area, TatamiRoom.canDraw(area) {
-                                TatamiRoom(area: area)
+                                TatamiRoom(area: area, isRoomy: isRoomy)
                             }
                             Text("1坪 = 3.3058m²、1畳 = 1.62m²（不動産広告の基準）で計算しています。畳の大きさは地域や建物によって異なります。")
                                 .font(.footnote)
@@ -47,7 +50,7 @@ struct ConverterView: View {
                             }
                         }
                     }
-                    .frame(maxWidth: isWide ? 920 : 560)
+                    .frame(maxWidth: isRoomy ? (isWide ? 1080 : 760) : (isWide ? 920 : 560))
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity)
@@ -86,6 +89,7 @@ private struct InputCard: View {
     @Binding var text: String
     @Binding var unit: AreaUnit
     let input: AreaInput
+    let isRoomy: Bool
     var isFocused: FocusState<Bool>.Binding
 
     @ScaledMetric(relativeTo: .largeTitle) private var numberSize = 52.0
@@ -105,7 +109,7 @@ private struct InputCard: View {
                     .keyboardType(.decimalPad)
                     .submitLabel(.done)
                     .focused(isFocused)
-                    .font(.system(size: numberSize, weight: .semibold, design: .rounded))
+                    .font(.system(size: isRoomy ? numberSize * 1.4 : numberSize, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .minimumScaleFactor(0.5)
                     .accessibilityLabel("広さ")
@@ -156,6 +160,7 @@ private struct InputCard: View {
 private struct ResultCard: View {
     let area: Area?
     let inputUnit: AreaUnit
+    let isRoomy: Bool
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
@@ -175,11 +180,11 @@ private struct ResultCard: View {
 
         return HStack(alignment: .firstTextBaseline) {
             Text(unit.symbol)
-                .font(.headline)
+                .font(isRoomy ? .title2.weight(.semibold) : .headline)
                 .foregroundStyle(Color.subtle)
             Spacer(minLength: 12)
             Text(value ?? "—")
-                .font(.system(.title, design: .rounded, weight: .semibold))
+                .font(.system(isRoomy ? .largeTitle : .title, design: .rounded, weight: .semibold))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
@@ -187,7 +192,7 @@ private struct ResultCard: View {
                 .foregroundStyle(value == nil || unit == inputUnit ? Color.subtle : .primary)
                 .textSelection(.enabled)
         }
-        .padding(.vertical, verticalSizeClass == .compact ? 8 : 12)
+        .padding(.vertical, isRoomy ? 20 : verticalSizeClass == .compact ? 8 : 12)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(unit.spokenName)
         .accessibilityValue(value ?? "未入力")

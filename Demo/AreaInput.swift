@@ -19,13 +19,12 @@ enum AreaInput: Equatable {
             return
         }
 
-        if locale.decimalSeparator == "," {
-            normalized = normalized
-                .replacingOccurrences(of: ".", with: "")
-                .replacingOccurrences(of: ",", with: ".")
-        } else {
-            normalized = normalized.replacingOccurrences(of: ",", with: "")
+        let (decimal, grouping): (Character, Character) = locale.decimalSeparator == "," ? (",", ".") : (".", ",")
+        guard let ungrouped = Self.removingGrouping(grouping, from: normalized, decimal: decimal) else {
+            self = .notANumber
+            return
         }
+        normalized = ungrouped.replacingOccurrences(of: String(decimal), with: ".")
 
         // Double() は "1e5" や "nan" も通すので、先に文字を確認する
         guard normalized.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }) else {
@@ -38,5 +37,16 @@ enum AreaInput: Equatable {
             return
         }
         self = value <= Self.maximum ? .value(value) : .tooLarge
+    }
+
+    /// 桁区切りを取り除く。「12,5」のように3桁ごとでなければ、小数のつもりかもしれないので nil を返す。
+    private static func removingGrouping(_ grouping: Character, from text: String, decimal: Character) -> String? {
+        guard text.contains(grouping) else { return text }
+        let parts = text.split(separator: decimal, maxSplits: 1, omittingEmptySubsequences: false)
+        let groups = parts[0].split(separator: grouping, omittingEmptySubsequences: false)
+        guard !parts.dropFirst().contains(where: { $0.contains(grouping) }),
+              (1...3).contains(groups[0].count),
+              groups.dropFirst().allSatisfy({ $0.count == 3 }) else { return nil }
+        return text.filter { $0 != grouping }
     }
 }

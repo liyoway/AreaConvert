@@ -6,7 +6,7 @@ import Testing
 /// AreaConvert.storekit を使った、実際の課金が発生しない購入テスト。
 @MainActor
 @Suite(.serialized)
-struct AdRemovalTests {
+final class AdRemovalTests {
     private let session: SKTestSession
     private let adRemoval = AdRemoval()
 
@@ -15,6 +15,11 @@ struct AdRemovalTests {
         session.resetToDefaultState()
         session.clearTransactions()
         session.disableDialogs = true
+    }
+
+    // 残しておくと、同じシミュレータで開いたアプリが「購入済み」のままになる
+    deinit {
+        session.clearTransactions()
     }
 
     @Test func 商品を読み込める() async {
@@ -74,5 +79,32 @@ struct AdRemovalTests {
         await adRemoval.purchase()
         #expect(adRemoval.notice == .failed)
         #expect(adRemoval.status != .purchased)
+    }
+
+    @Test func 購入より前に始めた確認で_購入が取り消されない() async {
+        let gate = AsyncStream<Void>.makeStream()
+        let adRemoval = AdRemoval(checkEntitlement: {
+            for await _ in gate.stream { break }
+            return false
+        })
+        let staleCheck = Task { await adRemoval.refresh() }
+        await Task.yield()
+
+        await adRemoval.purchase()
+        #expect(adRemoval.status == .purchased)
+
+        gate.continuation.yield()
+        await staleCheck.value
+        #expect(adRemoval.status == .purchased)
+    }
+
+    @Test func 途中で止められた確認で_未購入にしない() async {
+        await adRemoval.purchase()
+        #expect(adRemoval.status == .purchased)
+
+        let check = Task { await adRemoval.refresh() }
+        check.cancel()
+        await check.value
+        #expect(adRemoval.status == .purchased)
     }
 }

@@ -38,7 +38,7 @@ private struct RootView: View {
             // 購入済みの人には、同意の確認も広告の準備もしない
             .task(id: "\(adRemoval.status) \(scenePhase)") {
                 guard scenePhase == .active, adRemoval.status == .notPurchased else { return }
-                await ads.start()
+                await ads.start(isNeeded: { adRemoval.status == .notPurchased })
             }
     }
 }

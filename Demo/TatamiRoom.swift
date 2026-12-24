@@ -8,13 +8,25 @@ struct TatamiRoom: View {
     private static let maximumMats = 200.0
 
     private var mats: Double { area.value(in: .tatami) }
-    private var matCount: Int { Int(mats.rounded(.up)) }
+    private var matCount: Int { Self.matCount(for: mats) }
     private var squareCount: Int { (matCount + 1) / 2 }
     private var scale: CGFloat { isRoomy ? 2 : 1 }
 
-    static func canDraw(_ area: Area) -> Bool {
-        let mats = area.value(in: .tatami)
-        return mats >= 0.05 && mats <= maximumMats
+    /// これより狭いと、図も枚数も意味がない。
+    static func isUseful(for area: Area) -> Bool {
+        area.value(in: .tatami) >= 0.05
+    }
+
+    /// 広すぎると1枚が小さくなり、広さを想像する役に立たない。
+    static func canDraw(_ mats: Double) -> Bool {
+        mats <= maximumMats
+    }
+
+    /// 描く枚数。わずかな端数は細い線にしか見えないので描かない。
+    static func matCount(for mats: Double) -> Int {
+        let whole = Int(mats.rounded(.down))
+        let remainder = mats - Double(whole)
+        return whole == 0 || remainder >= 0.15 ? whole + 1 : whole
     }
 
     var body: some View {
@@ -23,12 +35,18 @@ struct TatamiRoom: View {
                 .font(.subheadline)
                 .foregroundStyle(Color.subtle)
 
-            FittedToGrid(squares: squareCount, scale: scale) {
-                Canvas { context, size in
-                    draw(in: context, size: size)
+            if Self.canDraw(mats) {
+                FittedToGrid(squares: squareCount, scale: scale) {
+                    Canvas { context, size in
+                        draw(in: context, size: size)
+                    }
                 }
+                .accessibilityHidden(true)
+            } else {
+                Text("\(Int(Self.maximumMats))畳を超える広さは、図を省略しています。")
+                    .font(.footnote)
+                    .foregroundStyle(Color.subtle)
             }
-            .accessibilityHidden(true)
         }
         .card()
     }

@@ -77,6 +77,30 @@ struct AreaFormatTests {
     }
 }
 
+struct TatamiRoomTests {
+    @Test(arguments: [
+        (0.05, 1), (1.0, 1), (4.5, 5), (5.2, 6), (6.0, 6), (6.1, 6), (200.0, 200),
+        // 1坪と50坪。わずかな端数は描かない
+        (2.0406, 2), (102.03, 102),
+        // 計算の誤差で6をわずかに外れたとき
+        (5.9999999, 6), (6.0000001, 6),
+    ])
+    func 描く枚数(mats: Double, expected: Int) {
+        #expect(TatamiRoom.matCount(for: mats) == expected)
+    }
+
+    @Test func 広すぎるときは図を省略する() {
+        #expect(TatamiRoom.canDraw(Area(98, .tsubo).value(in: .tatami)))
+        #expect(!TatamiRoom.canDraw(Area(99, .tsubo).value(in: .tatami)))
+    }
+
+    @Test func ごく狭いときは何も出さない() {
+        #expect(!TatamiRoom.isUseful(for: Area(0, .tsubo)))
+        #expect(TatamiRoom.isUseful(for: Area(1, .squareMeter)))
+        #expect(TatamiRoom.isUseful(for: Area(AreaInput.maximum, .tsubo)))
+    }
+}
+
 struct TatamiGridTests {
     @Test func 八畳は欠けのない長方形に並べる() {
         for scale in [1.0, 2.0] {

@@ -37,7 +37,7 @@ struct ConverterView: View {
                         }
                         VStack(spacing: 16) {
                             ResultCard(area: area, inputUnit: unit, isRoomy: isRoomy)
-                            if let area, TatamiRoom.canDraw(area) {
+                            if let area, TatamiRoom.isUseful(for: area) {
                                 TatamiRoom(area: area, isRoomy: isRoomy)
                             }
                             Text("1坪 = 3.3058m²、1畳 = 1.62m²（不動産広告の基準）で計算しています。畳の大きさは地域や建物によって異なります。")
